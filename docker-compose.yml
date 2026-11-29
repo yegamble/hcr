@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hcr
+      POSTGRES_PASSWORD: hcr
+      POSTGRES_DB: hcr
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - hcr-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hcr -d hcr"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+volumes:
+  hcr-db:

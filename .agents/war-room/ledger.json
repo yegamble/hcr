@@ -1,0 +1,298 @@
+{
+  "findings": [
+    {
+      "id": "HCR001",
+      "status": "deferred",
+      "priority": "P1",
+      "title": "Legal review of labels, confirmation window, fees and fair-housing screening",
+      "reproduction": "Not a defect. Label wording, the 48-hour confirmation window, FARE Act fee handling, the discriminatory-wording screen, the anonymous report flow and evidence retention were written by engineers. Iteration 1 questions for counsel: is 'Stabilization documents reviewed' acceptable when review is of owner-supplied paper; may an owner-authorized broker ever charge the tenant; is immediate takedown on an anonymous report defensible; how long may tenant-related evidence be kept; does a keyword screen create any duty or reliance.",
+      "acceptance": "A New York real-estate lawyer has reviewed these and their changes are implemented. Until then the product must not launch to the public.",
+      "test_command": "",
+      "test_evidence": "None; cannot be established by repository checks.",
+      "evidence_tier": "legal"
+    },
+    {
+      "id": "HCR002",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Anonymous reports can suppress any listing with no rate limit",
+      "reproduction": "Signed out, open a public listing, send a report. The listing leaves search at once and stays hidden until a reviewer dismisses the report. Nothing limits repeat reports per client or listing.",
+      "acceptance": "Report submission is rate limited or otherwise abuse-resistant without weakening immediate suppression for genuine occupancy reports; covered by a Go integration test.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "TestReportsAreRateLimitedPerClient: five reports per client per hour succeed and suppress at once, the sixth is 429 and its listing stays public, another client address is not limited. Login and signup limited (TestLoginIsRateLimited). The web forwards X-Forwarded-For from server actions; that hop is read from code only, see HCR014.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR003",
+      "status": "resolved",
+      "priority": "P3",
+      "title": "Withheld listing URL answers HTTP 200 instead of 404",
+      "reproduction": "Mark a public listing reserved, then request /listings/<id> signed out. The body is the 'This page is not available' page with robots noindex and no listing data, but the status is 200 because the page streams before the API answer.",
+      "acceptance": "A withheld or unknown listing URL returns 404 (or 410), still without leaking listing data.",
+      "test_command": "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3001/listings/<id>",
+      "test_evidence": "web/proxy.ts asks the API before the page streams. Against a production build on 2026-11-29: unreviewed, unknown, non-numeric and reported listing URLs answered 404 with X-Robots-Tag noindex; the approved listing answered 200. Checked with curl, not in the gate.",
+      "evidence_tier": "HTTP against a running build (manual)"
+    },
+    {
+      "id": "HCR004",
+      "status": "open",
+      "priority": "P3",
+      "title": "No test drives a real browser",
+      "reproduction": "scripts/smoke.sh (in the gate and CI) now boots the API and the production web build and checks over HTTP: public listing 200, unreviewed/unknown/non-numeric listing URLs 404 noindex with no details, home page lists only the public apartment, the report form hides the listing and redirects, 503 when the API is down. Forms are posted the way a browser without script would; client-side script, back-navigation caching and the manager and reviewer screens are not exercised.",
+      "acceptance": "A scripted real-browser run of submit-review-publish-reconfirm-report.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "scripts/smoke.sh for the HTTP tier. Browser tier: one manual headless run in the earlier loop.",
+      "evidence_tier": "HTTP against a running build; browser tier still manual"
+    },
+    {
+      "id": "HCR005",
+      "status": "open",
+      "priority": "P2",
+      "title": "No email delivery: reconfirm links and expiry reminders are manual",
+      "reproduction": "A manager must create the reconfirm link on the dashboard and pass it on by hand. Nothing warns them before the confirmation runs out, so listings will lapse silently.",
+      "acceptance": "Reminders with a reconfirm link are sent before expiry. Sending a reminder never changes the confirmation time.",
+      "test_command": "",
+      "test_evidence": "",
+      "evidence_tier": "none"
+    },
+    {
+      "id": "HCR006",
+      "status": "resolved",
+      "priority": "P1",
+      "title": "Latest claim review was chosen by timestamp, so a clock step could let an older 'passed' outrank a newer 'failed'",
+      "reproduction": "listing_facts ordered verification_events by created_at. Record 'passed' at T+1h, step the clock back, record 'failed': the listing stayed public.",
+      "acceptance": "The most recently written review of each claim decides it regardless of timestamps.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "Migration 0002 orders by id. TestLatestClaimReviewWinsWhenClockStepsBack.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR007",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "An organization with a pending or rejected authorization could submit a listing and occupy the unit's single live-listing slot",
+      "reproduction": "Sign up, request authorization for any building, submit apartment 4B without waiting. The real owner's later submission for 4B was refused as a duplicate. The squatter's listing was never public.",
+      "acceptance": "Submission requires an approved authorization.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "TestUnreviewedOrganizationCannotHoldAUnit; pending/rejected submit is 403. Web forms only offer approved buildings (static check only).",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR008",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "'Stabilization documents reviewed' could be recorded with no document on file",
+      "reproduction": "A reviewer could pass the stabilization claim for a listing with zero stabilization uploads, and the public label would still say documents were reviewed.",
+      "acceptance": "Passing the stabilization claim requires at least one stabilization document for that listing.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "TestListingOnlyBecomesPublicAfterEveryCheck asserts 409 before upload. This checks presence of a file, not what it says.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR009",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Reconfirm links never expired and survived leased/withdrawn",
+      "reproduction": "A link created once worked indefinitely and still showed the address after the listing was leased.",
+      "acceptance": "Links expire, are cleared when a listing reaches a final status, and cannot be issued for one.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "14-day lifetime. TestReconfirmLinkExpiresAndDiesWithTheListing, TestConfirmationExpiresAtServeTimeAndReconfirmRestores.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR010",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Review history could be rewritten; authorization decisions kept only the latest status",
+      "reproduction": "verification_events and listing_events accepted UPDATE and DELETE; approving then revoking an authorization left no record of the approval.",
+      "acceptance": "History tables are append-only in the database and every authorization decision is recorded.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "Triggers in migration 0002; authorization_events table. TestHistoryTablesAreAppendOnly. A database superuser can still drop the trigger.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR011",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Discriminatory-wording screen was easy to evade and did not cover the public company name or the other-fees field",
+      "reproduction": "'No Sect1on-8', 'no vouchers' with zero-width characters, 'adults only' as the organization name, and 'application charge $80' in other fees were all accepted.",
+      "acceptance": "Text is normalized before screening; organization name and other fees are screened; capped fees cannot be restated in free text.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "listingrules unit tests (blocked and allowed phrases), TestSubmissionGuardrails. A keyword screen is a backstop, not compliance: see HCR001.",
+      "evidence_tier": "Go unit, Go integration"
+    },
+    {
+      "id": "HCR012",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "A broker authorized by the owner could charge the tenant a broker fee",
+      "reproduction": "Authorization with relationship authorized_broker, then submit with tenant_broker_fee_cents > 0: accepted and displayed.",
+      "acceptance": "Rejected with a plain message. Whether the rule itself matches the FARE Act in every case is for counsel (HCR001).",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "TestSubmissionGuardrails.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR013",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Public copy overstated what is checked",
+      "reproduction": "Home page said 'Rent-stabilized' and 'Vacancy confirmed within 48 hours' as flat facts, used a shield icon, 'Verification record' and 'All costs to move in'.",
+      "acceptance": "Copy attributes vacancy to management, says documents were reviewed, and does not imply inspection, guarantee or completeness of fees.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "Edited in web/app; read in source and built. Final wording is for counsel (HCR001).",
+      "evidence_tier": "web static"
+    },
+    {
+      "id": "HCR014",
+      "status": "resolved",
+      "priority": "P1",
+      "title": "Per-client limits can be dodged or turned on other people unless a proxy in front of the web overwrites X-Forwarded-For",
+      "reproduction": "Observed by QA in iteration 2 against a running build: 12 failed logins posted through the web form, each with a different X-Forwarded-For, were never limited. Next keeps a visitor-supplied X-Forwarded-For unchanged and the web passes it to the API, which believes it because the web is a private peer. So without an overwriting proxy a visitor can send unlimited reports (taking down every listing), guess passwords without limit, or name someone else's address to use up their allowance. Limits are also in memory per API process, one entry per address seen.",
+      "acceptance": "The web sets X-Forwarded-For itself from the connection (or from the entry appended by a declared number of proxies), and a check sends a forged header through the web.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "web/server.mjs replaces the header before Next.js sees it; web/client-address.test.mjs (5 cases). scripts/smoke.mjs posts 12 failed sign-ins through the web, each with a different forged X-Forwarded-For, and requires the limit to trigger; with the header believed (TRUSTED_PROXY_HOPS=1 and no proxy) the same run fails. API side: TestClientAddressCannotBeForgedFromOutside. Not covered: a real proxy chain; many real addresses; more than one API process (limits are in memory).",
+      "evidence_tier": "Node unit; HTTP against a running production build (in the gate)"
+    },
+    {
+      "id": "HCR015",
+      "status": "open",
+      "priority": "P3",
+      "title": "Hardening backlog from the iteration 1 panel",
+      "reproduction": "Building import can overwrite BBL/BIN of an existing building; changing ADMIN_PASSWORD does not end existing reviewer sessions; evidence uploads have no per-organization quota; the stabilization check proves a file exists, not that it names the unit. Added in iteration 2: the 48-hour figure is written into web copy while CONFIRMATION_WINDOW is configurable; a report on a listing withheld only for a stale confirmation is refused (404) and lost; the relationship an advertiser declares (owner vs. authorized broker) decides the broker-fee rule and is self-declared until a reviewer checks it; the browser may keep a visited listing page for back-navigation after it is withdrawn (not verified); form hints are read as part of each field's name. Added in iteration 3: reports arriving at the same instant can each open a dispute on one listing (8 of 30 in QA's run; the listing is still hidden); the claim-review row lock and web/proxy.ts have no automated test; apartment numbers with a half sign, parentheses, commas or an en dash are refused; the wording screen still refuses some lawful text ('No HUD violations on record', 'No broker fee; landlord pays' under other fees).",
+      "acceptance": "Each is fixed or explicitly accepted.",
+      "test_command": "",
+      "test_evidence": "Read from code by the publication-rules and QA seats. None lets an ineligible listing appear.",
+      "evidence_tier": "code reading"
+    },
+    {
+      "id": "HCR016",
+      "status": "rejected",
+      "priority": "P3",
+      "title": "Approving a listing whose confirmation already expired; logout clears the cookie even if the API call fails",
+      "reproduction": "Raised by QA. An approved listing with a stale confirmation is simply not public and the dashboard says why. Clearing the browser cookie on a failed logout leaves a server session that expires on its own.",
+      "acceptance": "None; working as intended.",
+      "test_command": "",
+      "test_evidence": "Expiry-after-approval path covered by TestConfirmationExpiresAtServeTimeAndReconfirmRestores.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR017",
+      "status": "resolved",
+      "priority": "P1",
+      "title": "Anyone could use up a client's report allowance with reports that hide nothing, blocking a genuine report",
+      "reproduction": "Observed by QA: 5 reports to /listings/999999/reports (each 404) from one address, then a report on a real public listing from that address got 429 and the listing stayed public.",
+      "acceptance": "Only a report that actually hides a public listing counts toward the limit.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "Limit moved into the handler after the public check. TestReportsAreRateLimitedPerClient sends 8 reports on an unknown listing first, then expects 5 real ones to succeed.",
+      "evidence_tier": "Go integration"
+    },
+    {
+      "id": "HCR018",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Wording screen: realistic evasions, false positives and an unscreened public apartment field",
+      "reproduction": "Observed by QA: 'No Section8', 'No housing vouchers', 'No HCV', 'not for families', 'employed tenants only', 'perfect for a young professional' passed; 'No disabled parking on the block' and 'No program fee' were blocked; apartment 'No kids' was accepted and shown as 'Apt No kids'. Other fees accepted 'two months security', 'processing fee $300', 'credit check fee $150'.",
+      "acceptance": "Those cases are handled; apartment numbers are limited to number-like text and screened.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "listingrules tests; TestSubmissionGuardrails. Still passes: digit and look-alike letter swaps ('n0 kids', Cyrillic o). Stating a negative such as 'no broker fee' under other fees is refused with a message pointing to the dedicated fields. The screen is a backstop and is not complete (HCR001).",
+      "evidence_tier": "Go unit, Go integration"
+    },
+    {
+      "id": "HCR019",
+      "status": "resolved",
+      "priority": "P3",
+      "title": "Two reviewers recording the same claim at once could leave the earlier decision as the newest; TRUNCATE bypassed the append-only triggers",
+      "reproduction": "Inferred from code by QA: recordClaim took no lock, so ids could be assigned in a different order from commits. Row triggers do not fire on TRUNCATE.",
+      "acceptance": "Reviews of one listing are serialized; TRUNCATE on history tables is refused.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "recordClaim locks the listing row; migration 0003. TestHistoryTablesAreAppendOnly covers TRUNCATE. The concurrent case has no test.",
+      "evidence_tier": "Go integration (TRUNCATE); code reading (lock)"
+    },
+    {
+      "id": "HCR020",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Listing URL answered 404 noindex when the API was down; report form could not post once the listing was withheld; cards showed labels the API did not send",
+      "reproduction": "Frontend seat: proxy treated any API failure as 'not found', had no timeout, and rewrote the report form's POST. Home page cards hard-coded the two trust labels.",
+      "acceptance": "API failure gives 503 with Retry-After; server-action POSTs pass through to the API; cards render the API's labels.",
+      "test_command": "",
+      "test_evidence": "curl on 2026-11-29 with the API stopped: /listings/8 answered 503 with Retry-After: 60, /listings/abc 404. Card labels and the POST pass-through are built and type-checked, not exercised in a browser.",
+      "evidence_tier": "HTTP against a running build (503); web static (rest)"
+    },
+    {
+      "id": "HCR021",
+      "status": "resolved",
+      "priority": "P2",
+      "title": "Punctuation in the apartment number made a second listing for the same apartment",
+      "reproduction": "Observed by QA in iteration 3 against the running API: after a listing for '4B', the same manager got 201 for '4B.', '4.B', '4/B' and '4B/' in the same building. None became public, but marking one copy leased would have left the others alive.",
+      "acceptance": "Only letters and digits identify a unit; a slash is kept only between digits so '1/2' is not '12'.",
+      "test_command": "bash scripts/check.sh",
+      "test_evidence": "NormalizeApartment rewritten. TestSubmissionGuardrails: '7.C', '7C.', '7/C', '7C/', 'apt 7-c' all answer 409 after '#7C'; '12' is accepted beside '1/2'; real numbers ('PH-A', '2nd Floor Rear') accepted; empty, '#' and 21-character values refused.",
+      "evidence_tier": "Go integration"
+    }
+  ],
+  "events": [
+    {
+      "action": "review",
+      "iterations": 0,
+      "scope": "Initial MVP build",
+      "reviewers": [
+        "chair"
+      ],
+      "summary": "Ledger opened with gaps known at the end of the initial build. No specialist panel was convened.",
+      "test_command": "bash scripts/check.sh",
+      "evidence_tier": "Go unit, Go integration, web static, browser (manual)"
+    },
+    {
+      "action": "loop",
+      "iterations": 1,
+      "scope": "Whole MVP: attack the acceptance claim, fix open findings",
+      "reviewers": [
+        "opendoor-publication-rules",
+        "opendoor-qa",
+        "opendoor-housing-compliance",
+        "chair"
+      ],
+      "summary": "No reviewer made an ineligible listing public through the API as built, but HCR006 would have under a clock step. Fixed HCR002, HCR003, HCR006-HCR013. Opened HCR014, HCR015. Legal questions from the compliance seat added to HCR001 for counsel.",
+      "test_command": "bash scripts/check.sh",
+      "evidence_tier": "Go unit, Go integration, web static; proxy 404 by curl against a running build"
+    },
+    {
+      "action": "loop",
+      "iterations": 2,
+      "scope": "Probe iteration 1 changes",
+      "reviewers": [
+        "opendoor-qa",
+        "opendoor-frontend",
+        "chair"
+      ],
+      "summary": "QA found no way to make an ineligible listing public and no URL form that returned a withheld listing. It did find that the new report limit could be spent by reports that hide nothing (HCR017, fixed) and that the limits are bypassed through the web with a forged X-Forwarded-For (HCR014, raised to P1, open: needs a proxy). Fixed HCR017-HCR020. Rejected as by design: confirming a reserved listing returns it to approved without a reviewer (eligibility is still evaluated live).",
+      "test_command": "bash scripts/check.sh",
+      "evidence_tier": "Go unit, Go integration, web static; HTTP probes against a running build"
+    },
+    {
+      "action": "loop",
+      "iterations": 3,
+      "scope": "Probe iteration 2 changes (final iteration)",
+      "reviewers": [
+        "opendoor-qa",
+        "chair"
+      ],
+      "summary": "QA again found no way to make an ineligible listing public; withheld listings stayed out of public GET and out of server-action responses. It found that punctuation in an apartment number bypassed the one-listing-per-apartment rule (HCR021, fixed) and that the widened fee screen refused ordinary text such as 'security camera' (narrowed, tested). Remaining items went to the HCR015 backlog. Loop stopped at its bound of 3 with HCR001 deferred and HCR004, HCR005, HCR014, HCR015 open.",
+      "test_command": "bash scripts/check.sh",
+      "evidence_tier": "Go unit, Go integration, web static; HTTP and one headless-browser probe against a running build"
+    },
+    {
+      "action": "loop",
+      "iterations": 1,
+      "scope": "Resume: open findings HCR014 and HCR004",
+      "reviewers": [
+        "chair"
+      ],
+      "summary": "Added a production web entry point that sets the client address itself, an HTTP smoke run of API plus web in the gate, and a CI workflow that runs the gate. HCR014 resolved; HCR004 narrowed to the real-browser tier.",
+      "test_command": "bash scripts/check.sh",
+      "evidence_tier": "Go unit, Go integration, Node unit, web static, HTTP against a running build"
+    }
+  ]
+}

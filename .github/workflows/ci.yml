@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: sqlc-dev/setup-sqlc@v4
+        with:
+          sqlc-version: "1.31.1"
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait db
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: web
+      # The same gate used locally: Go vet and tests against PostgreSQL, sqlc
+      # drift, web unit tests, lint, typecheck and build, then the HTTP smoke run.
+      - name: Gate
+        run: bash scripts/check.sh

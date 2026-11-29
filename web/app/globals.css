@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/* Design tokens, taken from the "Open Door NYC" Figma Make design. Everything
+   visual is derived from these. The design is light-only. */
+:root {
+  --page: #f9f9f4;
+  --surface: #ffffff;
+  --paper: #fffefa;
+  --field: #f4f5ef;
+  --ink: #26372b;
+  --muted: #62685f;
+  --line: #e0e2d9;
+  --accent: #2f4c35;
+  --accent-ink: #ffffff;
+  --sage: #eef1e4;
+  --sage-line: #d9dfcb;
+  --good: #285b3c;
+  --good-soft: #eef2e6;
+  --warn: #7a4a00;
+  --warn-soft: #f8efd8;
+  --bad: #a3271f;
+  --bad-soft: #fbe9e6;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-paper: var(--paper);
+  --color-field: var(--field);
+  --color-sage: var(--sage);
+  --color-sage-line: var(--sage-line);
+  --font-sans: var(--font-dm-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: var(--font-lora), Georgia, serif;
+  --breakpoint-md: 50rem;
+  --radius-card: 1rem;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: #d9e4b9;
+}
+
+:focus-visible {
+  outline: 2px solid #35664b;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
